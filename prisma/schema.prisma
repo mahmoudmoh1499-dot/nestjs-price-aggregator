@@ -1,0 +1,41 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Provider {
+  id        String    @id @default(uuid())
+  name      String
+  baseUrl   String
+  products  Product[]
+}
+
+model Product {
+  id           String         @id @default(uuid())
+  externalId   String
+  providerId   String
+  name         String
+  description  String
+  price        Float
+  currency     String
+  availability Boolean
+  lastUpdated  DateTime
+  isStale      Boolean        @default(false)
+  provider     Provider       @relation(fields: [providerId], references: [id])
+  priceHistory PriceHistory[]
+
+  @@unique([providerId, externalId])
+}
+
+model PriceHistory {
+  id           String   @id @default(uuid())
+  productId    String
+  price        Float
+  availability Boolean
+  timestamp    DateTime @default(now())
+  product      Product  @relation(fields: [productId], references: [id])
+}

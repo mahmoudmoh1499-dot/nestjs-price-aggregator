@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Real-Time Product Prices</title>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --stale: #ef4444;
+      --fresh: #10b981;
+      --border: #334155;
+    }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      margin: 0;
+      padding: 40px 20px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+    h1 {
+      font-size: 2.5rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin: 0 0 10px 0;
+    }
+    p { margin: 0; color: var(--text-muted); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background-color: var(--card-bg);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 10px 25px -5px rgba(0,0,0,0.5);
+    }
+    th, td {
+      padding: 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background-color: rgba(0,0,0,0.2);
+      font-weight: 600;
+      color: var(--accent);
+      text-transform: uppercase;
+      font-size: 0.85rem;
+      letter-spacing: 0.05em;
+    }
+    tr:last-child td { border-bottom: none; }
+    .price { font-weight: bold; }
+    .status {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .status-available { background-color: rgba(16, 185, 129, 0.1); color: var(--fresh); }
+    .status-unavailable { background-color: rgba(239, 68, 68, 0.1); color: var(--stale); }
+    
+    .updated {
+      transition: background-color 0.5s ease;
+      animation: highlight 1s ease-out;
+    }
+    
+    @keyframes highlight {
+      0% { background-color: rgba(56, 189, 248, 0.2); }
+      100% { background-color: transparent; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Product Data Stream</h1>
+      <p>Real-time aggregation of pricing from mock providers</p>
+    </header>
+    
+    <table>
+      <thead>
+        <tr>
+          <th>Provider</th>
+          <th>Product Name</th>
+          <th>Price</th>
+          <th>Availability</th>
+          <th>Last Updated</th>
+        </tr>
+      </thead>
+      <tbody id="product-list">
+        <tr><td colspan="5" style="text-align: center; color: var(--text-muted);">Waiting for data stream...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    const eventSource = new EventSource('/products/stream');
+    const tableBody = document.getElementById('product-list');
+    
+    const formatTime = (isoString) => {
+      const d = new Date(isoString);
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second:'2-digit' });
+    };
+
+    let previousProducts = new Map();
+
+    eventSource.onmessage = function(event) {
+      if(!event.data) return;
+      const parsed = JSON.parse(event.data);
+      if(!parsed || parsed.length === 0) return;
+      
+      tableBody.innerHTML = '';
+      
+      parsed.forEach(product => {
+        const tr = document.createElement('tr');
+        
+        // check if this item has been updated since last render
+        const prevTime = previousProducts.get(product.id);
+        const isUpdated = prevTime && prevTime !== product.lastUpdated;
+        if(isUpdated) {
+          tr.classList.add('updated');
+        }
+        previousProducts.set(product.id, product.lastUpdated);
+
+        const availableClass = product.availability ? 'status-available' : 'status-unavailable';
+        const availableText = product.availability ? 'In Stock' : 'Out of Stock';
+
+        tr.innerHTML = `
+          <td><span style="color:#94a3b8;font-size:0.85rem">${product.provider?.name || 'Unknown'}</span></td>
+          <td style="font-weight:500;">${product.name}</td>
+          <td class="price">${product.price.toFixed(2)} ${product.currency}</td>
+          <td><span class="status ${availableClass}">${availableText}</span></td>
+          <td style="color:var(--text-muted);font-size:0.85rem">${formatTime(product.lastUpdated)} ${product.isStale ? '<span style="color:var(--stale)"> (Stale)</span>' : ''}</td>
+        `;
+        tableBody.appendChild(tr);
+      });
+    };
+    
+    eventSource.onerror = function() {
+      console.error("EventSource failed.");
+    };
+  </script>
+</body>
+</html>
